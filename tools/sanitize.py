@@ -28,7 +28,7 @@ def load_map():
     return json.loads(MAP_FILE.read_text(encoding="utf-8"))
 
 
-PHONE = re.compile(r"\d{8,}")
+PHONE = re.compile(r"(?<![\d<])0\d{9}(?!\d)")   # 台灣手機 10 碼；預約編號是 8 位數且包在 <> 裡，不能誤遮
 
 
 def sanitize(text, mapping):
