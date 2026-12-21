@@ -35,10 +35,6 @@ def sanitize(text, mapping):
     out, unknown = [], set()
     for line in text.splitlines():
         stripped = line.rstrip()
-        # 原因欄偶爾會直接寫真名＋電話（例如場館手動分割點數），整段遮掉
-        for real, nick in mapping.items():
-            stripped = stripped.replace(real, nick)
-        stripped = PHONE.sub("***", stripped)
         m = TAIL.search(stripped)
         if m and m.group(2).strip():
             name = m.group(2).strip()
@@ -46,8 +42,39 @@ def sanitize(text, mapping):
                 stripped = stripped[: m.start(2)] + mapping[name]
             else:
                 unknown.add(name)
+        # 原因欄偶爾會直接寫真名＋電話（例如場館手動分割點數），在使用者欄處理完之後整行再遮一次
+        for real, nick in mapping.items():
+            stripped = stripped.replace(real, nick)
+        stripped = PHONE.sub("***", stripped)
+        # 場館手動扣點/分割的原因欄是自由文字，會夾別人的真名，整段換成固定文字，只留合約 id
+        stripped = re.sub(r"(場館扣除);[^\t]*?(<\w+>)", r"\1;手動分割點數 \2", stripped)
         out.append(stripped)
     return "\n".join(out).rstrip() + "\n", unknown
+
+
+def blocks(text):
+    """把 data.txt 依「@@contract id」切成 {id: 該合約的所有行}。"""
+    out, cur = {}, None
+    for line in text.splitlines():
+        m = re.match(r"@@contract\s+(\w+)", line)
+        if m:
+            cur = m.group(1)
+            out[cur] = [line]
+        elif cur:
+            out[cur].append(line)
+    return out
+
+
+def carry_over(result):
+    """合約到期後 17FIT 的「有效合約」頁就不顯示了，新抓的資料裡會少掉它。
+    原本 data.txt 有、這次沒抓到的合約整塊沿用，不然到期的方案會憑空消失。"""
+    if not OUT_FILE.exists():
+        return result
+    new_ids = set(blocks(result))
+    kept = [v for k, v in blocks(OUT_FILE.read_text(encoding="utf-8")).items() if k not in new_ids]
+    for lines in kept:
+        result += "\n".join(lines).rstrip() + "\n"
+    return result
 
 
 def main():
@@ -69,6 +96,7 @@ def main():
             + "、".join(sorted(unknown))
         )
 
+    result = carry_over(result)
     rows = sum(1 for line in result.splitlines() if "Point" in line)
     if rows == 0:
         sys.exit("解析出來 0 筆點數紀錄，這個帳號不可能真的沒紀錄——不寫入，資料來源那邊八成格式跑掉了。")
