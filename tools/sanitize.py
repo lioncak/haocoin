@@ -28,10 +28,17 @@ def load_map():
     return json.loads(MAP_FILE.read_text(encoding="utf-8"))
 
 
+PHONE = re.compile(r"\d{8,}")
+
+
 def sanitize(text, mapping):
     out, unknown = [], set()
     for line in text.splitlines():
         stripped = line.rstrip()
+        # 原因欄偶爾會直接寫真名＋電話（例如場館手動分割點數），整段遮掉
+        for real, nick in mapping.items():
+            stripped = stripped.replace(real, nick)
+        stripped = PHONE.sub("***", stripped)
         m = TAIL.search(stripped)
         if m and m.group(2).strip():
             name = m.group(2).strip()
